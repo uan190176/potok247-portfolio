@@ -1,0 +1,45 @@
+name: Закрыть доступ к портфолио
+on:
+  schedule:
+    # UTC. Повторные попытки на случай задержек GitHub Actions.
+    - cron: '43 10-14 24 12 *'
+    - cron: '17 5,12 25-26 12 *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  close:
+    if: github.repository_id == '1500518636' && github.repository == 'uan190176/potok247-portfolio' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Проверить срок и видимость
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.PORTFOLIO_ADMIN }}
+        run: |
+          set -euo pipefail
+          now=$(date -u +%s)
+          start=$(date -u -d '2026-12-24 10:43:00 UTC' +%s)
+          end=$(date -u -d '2026-12-27 00:00:00 UTC' +%s)
+          if (( now >= end )); then
+            echo 'Срок задачи истёк.'
+            exit 0
+          fi
+          repo='repos/uan190176/potok247-portfolio'
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo '::warning::Не задан PORTFOLIO_ADMIN.'
+            (( now < start )) || exit 1
+            curl -fsS "https://api.github.com/$repo" | jq -e '.id == 1500518636 and .visibility == "public"'
+            exit 0
+          fi
+          gh api "$repo" | jq -e '.id == 1500518636 and .permissions.admin == true'
+          if (( now < start )); then
+            echo 'Проверка завершена. Срок закрытия ещё не наступил.'
+            exit 0
+          fi
+          if [[ $(gh api "$repo" --jq .visibility) == public ]]; then
+            gh api --method PATCH "$repo" -F private=true --silent
+          fi
+          gh api "$repo" | jq -e '.id == 1500518636 and .visibility == "private"'
